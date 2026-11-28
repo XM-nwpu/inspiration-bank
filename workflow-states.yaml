@@ -1,0 +1,48 @@
+# 状态机定义 — 图形与规则的唯一真源
+# 从这个文件自动生成 Mermaid 状态图（见图解.md），图不会与规则脱节
+version: "1.0"
+product_type: embedded
+
+states:
+  IDLE:
+    label: 未开始
+    required_artifacts: []
+  SPEC:
+    label: 规范已定
+    required_artifacts: [docs/spec.md]
+    gate: G1
+  PLAN:
+    label: 任务已拆
+    required_artifacts: [docs/plan.md, PROGRESS.md]
+    gate: G2
+  CODE:
+    label: 编码中
+    required_artifacts: [PROGRESS.md, CHANGE_LOG.md]
+    gate: G3
+  VERIFY:
+    label: 验证中
+    required_artifacts: [evidence/test.log]
+    gate: G4
+  DONE:
+    label: 已完成
+    required_artifacts: [HARDWARE_CONSTRAINTS.md, CHANGE_LOG.md]
+    gate: G5
+
+transitions:
+  - from: IDLE
+    to: SPEC
+    gate: G1
+  - from: SPEC
+    to: PLAN
+    gate: G2
+  - from: PLAN
+    to: CODE
+    gate: G3
+  - from: CODE
+    to: VERIFY
+    gate: G4
+  - from: VERIFY
+    to: DONE
+    gate: G5
+
+# 注意：这里没有 IDLE->CODE 等跳转，所以非法跳转在规则层就不存在
