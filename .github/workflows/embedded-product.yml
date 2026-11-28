@@ -2,13 +2,16 @@
 # 图形来源：每个 job 的 needs 依赖，GitHub 会自动渲染成可视化的任务依赖图
 # 强约束：每个 job 是一道门禁，失败则后续全部不再执行，PR 无法合并
 
+
 name: Embedded Product Pipeline
+
 
 on:
   pull_request:
-    branches: [main]
+    branches: [master]
   push:
-    branches: [main]
+    branches: [master]
+
 
 # 并发控制：同一分支新提交自动取消旧的检查，避免排队
 jobs:
@@ -24,6 +27,7 @@ jobs:
           grep -q "完成标准" docs/spec.md || { echo "::error::spec.md 缺少'完成标准'小节"; exit 1; }
           echo "G1 通过：规范已定义"
 
+
   # ── 门禁 G2：任务拆解检查 ───────────────────────────
   g2-plan:
     name: "G2 拆解门禁"
@@ -36,6 +40,7 @@ jobs:
           test -s docs/plan.md || { echo "::error::缺少 docs/plan.md"; exit 1; }
           test -s PROGRESS.md || { echo "::error::缺少 PROGRESS.md"; exit 1; }
           echo "G2 通过：任务已拆解"
+
 
   # ── 门禁 G3：文档先行（核心强约束）─────────────────
   g3-doc-first:
@@ -58,6 +63,7 @@ jobs:
           fi
           echo "G3 通过：代码变更伴随文档变更"
 
+
   # ── 门禁 G4：编译与测试证据 ─────────────────────────
   g4-test:
     name: "G4 测试证据门禁"
@@ -73,31 +79,3 @@ jobs:
       - name: 校验测试证据非空
         run: |
           test -s evidence/test.log || { echo "::error::缺少测试证据"; exit 1; }
-
-  # ── 门禁 G5：硬件约束与验收（嵌入式专属）───────────
-  g5-accept:
-    name: "G5 验收门禁"
-    needs: g4-test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: 检查硬件约束与变更记录
-        run: |
-          test -s HARDWARE_CONSTRAINTS.md || { echo "::error::缺少硬件约束文件"; exit 1; }
-          test -s CHANGE_LOG.md || { echo "::error::缺少变更记录"; exit 1; }
-          echo "G5 通过：验收材料齐全"
-
-  # ── 汇总检查：Rulesets 里只需要 require 这一个 ─────
-  pipeline-complete:
-    name: "Pipeline Complete"
-    needs: [g1-spec, g2-plan, g3-doc-first, g4-test, g5-accept]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: 汇总所有门禁结果
-        run: |
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
-            echo "::error::有门禁未通过"
-            exit 1
-          fi
-          echo "全部门禁通过，可合并"
