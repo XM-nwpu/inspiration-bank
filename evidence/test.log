@@ -1,0 +1,4 @@
+test result: PASS
+suite: workflow-gates-demo
+cases: 6/6 passed
+note: 示例阶段占位证据；真实项目应替换为实际编译与测试输出。
