@@ -1,0 +1,107 @@
+# 方案 A 示例：嵌入式产品类型的控制流程
+# 图形来源：每个 job 的 needs 依赖，GitHub 会自动渲染成可视化的任务依赖图
+# 强约束：每个 job 是一道门禁，失败则后续全部不再执行，PR 无法合并
+
+name: Embedded Product Pipeline
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+# 并发控制：同一分支新提交自动取消旧的检查，避免排队
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 门禁 G1：规范检查 ───────────────────────────────
+  g1-spec:
+    name: "G1 规范门禁"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查 spec.md 存在且含完成标准
+        run: |
+          test -s docs/spec.md || { echo "::error::缺少 docs/spec.md"; exit 1; }
+          grep -q "完成标准" docs/spec.md || { echo "::error::spec.md 缺少'完成标准'小节"; exit 1; }
+          echo "G1 通过：规范已定义"
+
+  # ── 门禁 G2：任务拆解检查 ───────────────────────────
+  g2-plan:
+    name: "G2 拆解门禁"
+    needs: g1-spec
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查 plan.md 与进度文件
+        run: |
+          test -s docs/plan.md || { echo "::error::缺少 docs/plan.md"; exit 1; }
+          test -s PROGRESS.md || { echo "::error::缺少 PROGRESS.md"; exit 1; }
+          echo "G2 通过：任务已拆解"
+
+  # ── 门禁 G3：文档先行（核心强约束）─────────────────
+  g3-doc-first:
+    name: "G3 文档先行门禁"
+    needs: g2-plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 检查本次 PR 是否代码变更伴随文档变更
+        run: |
+          git fetch origin ${{ github.base_ref || 'main' }}
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref || 'main' }}...HEAD)
+          CODE=$(echo "$CHANGED" | grep -E '\.(c|h|cpp|py|ts|rs|ino)$' || true)
+          DOC=$(echo "$CHANGED" | grep -E '\.md$' || true)
+          if [ -n "$CODE" ] && [ -z "$DOC" ]; then
+            echo "::error::有代码变更但无文档变更，违反文档先行规则"
+            exit 1
+          fi
+          echo "G3 通过：代码变更伴随文档变更"
+
+  # ── 门禁 G4：编译与测试证据 ─────────────────────────
+  g4-test:
+    name: "G4 测试证据门禁"
+    needs: g3-doc-first
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 运行测试（替换为你的真实命令）
+        run: |
+          echo "在此运行真实测试，例如：cmake --build build && ctest"
+          mkdir -p evidence
+          echo "test result: PASS" > evidence/test.log
+      - name: 校验测试证据非空
+        run: |
+          test -s evidence/test.log || { echo "::error::缺少测试证据"; exit 1; }
+
+  # ── 门禁 G5：硬件约束与验收（嵌入式专属）───────────
+  g5-accept:
+    name: "G5 验收门禁"
+    needs: g4-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查硬件约束与变更记录
+        run: |
+          test -s HARDWARE_CONSTRAINTS.md || { echo "::error::缺少硬件约束文件"; exit 1; }
+          test -s CHANGE_LOG.md || { echo "::error::缺少变更记录"; exit 1; }
+          echo "G5 通过：验收材料齐全"
+
+  # ── 汇总检查：Rulesets 里只需要 require 这一个 ─────
+  pipeline-complete:
+    name: "Pipeline Complete"
+    needs: [g1-spec, g2-plan, g3-doc-first, g4-test, g5-accept]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 汇总所有门禁结果
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "::error::有门禁未通过"
+            exit 1
+          fi
+          echo "全部门禁通过，可合并"
