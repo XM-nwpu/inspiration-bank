@@ -6,9 +6,9 @@ name: Embedded Product Pipeline
 
 on:
   pull_request:
-    branches: [master]
+    branches: [main]
   push:
-    branches: [master]
+    branches: [main]
 
 # 并发控制：同一分支新提交自动取消旧的检查，避免排队
 concurrency:
@@ -52,8 +52,8 @@ jobs:
           fetch-depth: 0
       - name: 检查本次 PR 是否代码变更伴随文档变更
         run: |
-          git fetch origin ${{ github.base_ref || 'main' }}
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref || 'main' }}...HEAD)
+          git fetch origin ${{ github.base_ref || 'master' }}
+          CHANGED=$(git diff --name-only origin/${{ github.base_ref || 'master' }}...HEAD)
           CODE=$(echo "$CHANGED" | grep -E '\.(c|h|cpp|py|ts|rs|ino)$' || true)
           DOC=$(echo "$CHANGED" | grep -E '\.md$' || true)
           if [ -n "$CODE" ] && [ -z "$DOC" ]; then
